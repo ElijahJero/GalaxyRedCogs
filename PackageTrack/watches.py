@@ -50,10 +50,15 @@ def apply_result(record: Dict[str, Any], result: TrackingResult, now: Optional[f
 
 
 def new_record(
-    result: TrackingResult, owner_id: int, channel_id: int, now: Optional[float] = None
+    result: TrackingResult,
+    owner_id: int,
+    channel_id: int,
+    now: Optional[float] = None,
+    name: Optional[str] = None,
 ) -> Dict[str, Any]:
     now = time.time() if now is None else now
     record: Dict[str, Any] = {
+        "name": name or None,
         "owner_id": owner_id,
         "channel_id": channel_id,
         "message_id": None,

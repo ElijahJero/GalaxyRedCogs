@@ -4,6 +4,7 @@ import time
 from collections import Counter
 from typing import Any, Dict, Optional
 
+from .names import name_of
 from .providers.models import DELIVERED, RETURNED, UNKNOWN
 
 STALE_AFTER = 3 * 24 * 3600
@@ -30,13 +31,14 @@ def compute_stats(watches: Dict[str, Dict[str, Any]], now: Optional[float] = Non
         if record.get("active") and status not in (DELIVERED, RETURNED):
             last = record.get("last_event_at") or record.get("created_at")
             if last is not None and now - last >= STALE_AFTER:
-                stale.append({"number": number, "last_event_at": last})
+                stale.append({"number": number, "name": name_of(record), "last_event_at": last})
 
         happened = record.get("exception_at")
         if happened is not None and now - happened <= RECENT_EXCEPTIONS:
             exceptions.append(
                 {
                     "number": number,
+                    "name": name_of(record),
                     "at": happened,
                     "text": record.get("exception_text") or "",
                     "status": status,

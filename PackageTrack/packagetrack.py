@@ -12,13 +12,21 @@ from redbot.core.utils.chat_formatting import pagify
 from redbot.core.utils.views import SetApiView
 
 from .analytics import compute_stats
+from .names import (
+    MAX_NAME_LENGTH,
+    clean_name,
+    escape_name,
+    extract_packages,
+    name_of,
+    package_ref,
+    split_name_option,
+)
 from .providers import (
     MissingKeyError,
     ProviderError,
     TrackingResult,
     TrackingRouter,
     carrier_link,
-    extract_numbers,
     is_valid_number,
     normalize_number,
 )
@@ -63,10 +71,11 @@ STATUS_COLORS = {
 }
 NO_MENTIONS = discord.AllowedMentions.none()
 PING_MESSAGES = {
-    OUT_FOR_DELIVERY: "your package is out for delivery",
-    DELIVERED: "your package was delivered",
-    EXCEPTION: "your package has a delivery exception",
+    OUT_FOR_DELIVERY: "is out for delivery",
+    DELIVERED: "was delivered",
+    EXCEPTION: "has a delivery exception",
 }
+STATS_NAME_LENGTH = 24
 
 
 def clip(text: str, limit: int) -> str:
@@ -147,11 +156,15 @@ class PackageTrack(commands.Cog):
     # ---------------- Helpers ----------------
 
     def build_embed(
-        self, result: TrackingResult, events: int = 5, note: Optional[str] = None
+        self, result: TrackingResult, events: int = 5, note: Optional[str] = None, name: Optional[str] = None
     ) -> discord.Embed:
         link = carrier_link(result.carrier, result.tracking_number, result.provider)
+        if name:
+            title = f"{escape_name(name)} · {result.tracking_number}"
+        else:
+            title = f"{result.carrier} · {result.tracking_number}"
         embed = discord.Embed(
-            title=clip(f"{result.carrier} · {result.tracking_number}", 256),
+            title=clip(title, 256),
             description=clip(discord.utils.escape_mentions(result.description or "No details yet."), 1000),
             color=STATUS_COLORS.get(result.status, discord.Color.dark_grey()),
             url=link,
@@ -251,14 +264,19 @@ class PackageTrack(commands.Cog):
             return None
 
     async def _remember_watch(
-        self, guild: discord.Guild, result: TrackingResult, owner_id: int, channel_id: int
+        self,
+        guild: discord.Guild,
+        result: TrackingResult,
+        owner_id: int,
+        channel_id: int,
+        name: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         """Save a new watch. Returns the existing record if one is already active."""
         async with self.config.guild(guild).watches() as watches:
             existing = watches.get(result.tracking_number)
             if existing and existing.get("active"):
                 return dict(existing)
-            watches[result.tracking_number] = new_record(result, owner_id, channel_id)
+            watches[result.tracking_number] = new_record(result, owner_id, channel_id, name=name)
         return None
 
     async def _set_message(
@@ -271,10 +289,42 @@ class PackageTrack(commands.Cog):
                 watches[number]["message_id"] = message.id
 
     @staticmethod
-    def _watch_note(result: TrackingResult, channel: Any) -> str:
+    def _watch_note(result: TrackingResult, channel: Any, prefix: str = "[p]", named: bool = False) -> str:
         if result.status == DELIVERED:
             return "Already delivered, so it won't be polled"
-        return f"Watching · updates go to #{channel.name}"
+        note = f"Watching · updates go to #{channel.name}"
+        if named:
+            return note
+        return f"{note} · Name it with {prefix}track name {result.tracking_number} <name>"
+
+    @staticmethod
+    def _already_watched(number: str, name: Optional[str], prefix: str) -> str:
+        text = f"`{number}` is already being watched."
+        if name:
+            text += f" To change its name, use `{prefix}track name {number} <name>`."
+        return text
+
+    async def _carrier_and_name(
+        self, ctx: commands.Context, number: str, text: Optional[str]
+    ) -> Tuple[bool, Optional[str], Optional[str]]:
+        """Split the optional ``--name`` part off the carrier. The first value is False on bad input."""
+        carrier, raw = split_name_option(text)
+        if raw is None:
+            return True, carrier, None
+        name = clean_name(raw)
+        if name is None:
+            await ctx.send(
+                f"Add a name after `--name`, such as `{ctx.clean_prefix}track watch {number} --name Headphones`."
+            )
+            return False, None, None
+        return True, carrier, name
+
+    async def _is_admin(self, member: discord.Member) -> bool:
+        return await self.bot.is_admin(member) or member.guild_permissions.manage_guild
+
+    async def _prefix(self, guild: discord.Guild) -> str:
+        prefixes = await self.bot.get_valid_prefixes(guild)
+        return prefixes[0] if prefixes else "[p]"
 
     # ---------------- Tracking channel setup ----------------
 
@@ -301,7 +351,10 @@ class PackageTrack(commands.Cog):
             await ctx.send(f"I need permission to send messages and embeds in {channel.mention}.")
             return
         await self.config.guild(ctx.guild).tracking_channel.set(channel.id)
-        await ctx.send(f"Tracking numbers pasted in {channel.mention} will now be looked up and watched.")
+        await ctx.send(
+            f"Tracking numbers pasted in {channel.mention} will now be looked up and watched. "
+            "To name one, paste it on its own line as `<tracking number> - <name>`."
+        )
 
     @trackchannel.command(name="clear")
     async def trackchannel_clear(self, ctx: commands.Context):
@@ -322,6 +375,7 @@ class PackageTrack(commands.Cog):
 
         Pass a carrier such as `ups` or `fedex` to skip automatic detection.
         Lookups in the tracking channel are watched automatically.
+        Add `--name <name>` after the number or carrier to label the package.
         """
         if not number:
             await ctx.send_help(ctx.command)
@@ -329,20 +383,30 @@ class PackageTrack(commands.Cog):
         number = await self._number(ctx, number)
         if number is None:
             return
+        ok, carrier, name = await self._carrier_and_name(ctx, number, carrier)
+        if not ok:
+            return
         if ctx.channel.id == await self.config.guild(ctx.guild).tracking_channel():
-            await self._watch(ctx, number, carrier)
+            await self._watch(ctx, number, carrier, name)
             return
         result = await self._lookup(ctx, number, carrier)
         if result is not None:
-            await ctx.send(embed=self.build_embed(result), allowed_mentions=NO_MENTIONS)
+            note = None
+            if name:
+                note = f"Use {ctx.clean_prefix}track watch {number} --name <name> to save a name"
+            else:
+                name = name_of((await self.config.guild(ctx.guild).watches()).get(number))
+            await ctx.send(embed=self.build_embed(result, note=note, name=name), allowed_mentions=NO_MENTIONS)
 
-    async def _watch(self, ctx: commands.Context, number: str, carrier: Optional[str]) -> None:
+    async def _watch(
+        self, ctx: commands.Context, number: str, carrier: Optional[str], name: Optional[str] = None
+    ) -> None:
         watches = await self.config.guild(ctx.guild).watches()
         existing = watches.get(number)
         if existing and existing.get("active"):
             await ctx.send(
-                f"`{number}` is already being watched.",
-                embed=self.build_embed(snapshot_of(existing)),
+                self._already_watched(number, name, ctx.clean_prefix),
+                embed=self.build_embed(snapshot_of(existing), name=name_of(existing)),
                 allowed_mentions=NO_MENTIONS,
             )
             return
@@ -356,26 +420,65 @@ class PackageTrack(commands.Cog):
             result = await self._lookup(ctx, number, carrier)
             if result is None:
                 return
-            if await self._remember_watch(ctx.guild, result, ctx.author.id, channel.id):
-                await ctx.send(f"`{number}` is already being watched.")
+            if await self._remember_watch(ctx.guild, result, ctx.author.id, channel.id, name):
+                await ctx.send(self._already_watched(number, name, ctx.clean_prefix))
                 return
-            message = await ctx.send(embed=self.build_embed(result, note=self._watch_note(result, channel)))
+            note = self._watch_note(result, channel, ctx.clean_prefix, named=bool(name))
+            message = await ctx.send(embed=self.build_embed(result, note=note, name=name))
             await self._set_message(ctx.guild, number, message)
         finally:
             self._inflight.discard(key)
 
     @track.command(name="watch")
     async def track_watch(self, ctx: commands.Context, number: str, *, carrier: Optional[str] = None):
-        """Watch a package and post its updates in the tracking channel."""
+        """Watch a package and post its updates, optionally with `--name <name>`.
+
+        Updates are posted in the tracking channel. Add `--name <name>` at the end to label it, for example:
+        `[p]track watch 1Z999AA10123456784 --name Headphones`
+        `[p]track watch 1Z999AA10123456784 ups --name Headphones`
+        """
         number = await self._number(ctx, number)
-        if number is not None:
-            await self._watch(ctx, number, carrier)
+        if number is None:
+            return
+        ok, carrier, name = await self._carrier_and_name(ctx, number, carrier)
+        if ok:
+            await self._watch(ctx, number, carrier, name)
+
+    @track.command(name="name", aliases=["rename", "title", "label"])
+    async def track_name(self, ctx: commands.Context, number: str, *, name: Optional[str] = None):
+        """Set, change, or clear the name of a watched package.
+
+        Leave out the name to clear it. The person who added the package or an admin can do this.
+        """
+        number = normalize_number(number)
+        cleaned = clean_name(name)
+        if name is not None and cleaned is None:
+            await ctx.send(f"Choose a name with some text, up to {MAX_NAME_LENGTH} characters.")
+            return
+        is_admin = await self._is_admin(ctx.author)
+        async with self.config.guild(ctx.guild).watches() as watches:
+            record = watches.get(number)
+            if record is None:
+                reply = f"`{number}` isn't being watched here."
+            elif record.get("owner_id") != ctx.author.id and not is_admin:
+                reply = "Only the person who added that package or an admin can name it."
+            elif cleaned is None and name_of(record) is None:
+                reply = (
+                    f"`{number}` has no name. Set one with `{ctx.clean_prefix}track name {number} <name>`."
+                )
+            elif cleaned is None:
+                record["name"] = None
+                reply = f"Cleared the name of `{number}`."
+            else:
+                record["name"] = cleaned
+                reply = f"Named `{number}` **{escape_name(cleaned)}**."
+        await ctx.send(reply, allowed_mentions=NO_MENTIONS)
 
     @track.command(name="unwatch")
     async def track_unwatch(self, ctx: commands.Context, number: str):
         """Stop watching a package and remove its record."""
         number = normalize_number(number)
-        is_admin = await self.bot.is_admin(ctx.author) or ctx.author.guild_permissions.manage_guild
+        is_admin = await self._is_admin(ctx.author)
         async with self.config.guild(ctx.guild).watches() as watches:
             record = watches.get(number)
             if record is None:
@@ -384,7 +487,7 @@ class PackageTrack(commands.Cog):
                 reply = "Only the person who added that package or an admin can remove it."
             else:
                 del watches[number]
-                reply = f"Stopped watching `{number}`."
+                reply = f"Stopped watching {package_ref(number, name_of(record))}."
         await ctx.send(reply, allowed_mentions=NO_MENTIONS)
 
     @track.command(name="list")
@@ -400,7 +503,7 @@ class PackageTrack(commands.Cog):
         for number, record in active:
             status = STATUS_LABELS.get(record.get("last_status"), "Unknown")
             lines.append(
-                f"`{number}` · {record.get('carrier') or 'Unknown'} · **{status}** · <@{record['owner_id']}>"
+                f"{package_ref(number, name_of(record))} · {record.get('carrier') or 'Unknown'} · **{status}** · <@{record['owner_id']}>"
             )
         pages = list(pagify("\n".join(lines), page_length=3800))
         for index, page in enumerate(pages):
@@ -427,7 +530,7 @@ class PackageTrack(commands.Cog):
                 allowed_mentions=NO_MENTIONS,
             )
             return
-        await ctx.send(embed=self.build_embed(result, note=note))
+        await ctx.send(embed=self.build_embed(result, note=note, name=name_of(record)))
 
     @track.command(name="stats")
     async def track_stats(self, ctx: commands.Context):
@@ -473,7 +576,8 @@ class PackageTrack(commands.Cog):
             name=f"No new scan in 3+ days ({len(stats['stale'])})",
             inline=False,
             value=listing(
-                stats["stale"], lambda i: f"`{i['number']}` · last scan <t:{int(i['last_event_at'])}:R>"
+                stats["stale"],
+                lambda i: f"{package_ref(i['number'], i.get('name'), STATS_NAME_LENGTH)} · last scan <t:{int(i['last_event_at'])}:R>",
             ),
         )
         embed.add_field(
@@ -481,7 +585,10 @@ class PackageTrack(commands.Cog):
             inline=False,
             value=listing(
                 stats["exceptions"],
-                lambda i: f"`{i['number']}` · <t:{int(i['at'])}:R> · {clip(i['text'] or 'Exception', 80)}",
+                lambda i: (
+                    f"{package_ref(i['number'], i.get('name'), STATS_NAME_LENGTH)} · <t:{int(i['at'])}:R> · "
+                    f"{clip(i['text'] or 'Exception', 60 if i.get('name') else 80)}"
+                ),
             ),
         )
         await ctx.send(embed=embed)
@@ -620,14 +727,18 @@ class PackageTrack(commands.Cog):
             if not self._can_post(channel, guild):
                 log.warning("No channel available for PackageTrack updates in guild %s", guild_id)
                 return
-        content = None
+        name = name_of(record)
+        number = result.tracking_number
+        content = f"Update for {package_ref(number, name)}" if name else None
         mentions = NO_MENTIONS
         if result.status in PING_MESSAGES and result.status != previous:
             owner = discord.Object(id=record["owner_id"])
-            content = f"<@{owner.id}> {PING_MESSAGES[result.status]} (`{result.tracking_number}`)."
+            subject = f"your package **{escape_name(name)}**" if name else "your package"
+            content = f"<@{owner.id}> {subject} {PING_MESSAGES[result.status]} (`{number}`)."
             mentions = discord.AllowedMentions(users=[owner], roles=False, everyone=False, replied_user=False)
         try:
-            message = await channel.send(content, embed=self.build_embed(result), allowed_mentions=mentions)
+            embed = self.build_embed(result, name=name)
+            message = await channel.send(content, embed=embed, allowed_mentions=mentions)
         except discord.HTTPException as error:
             log.warning("Could not post PackageTrack update: %s", error)
             return
@@ -644,22 +755,24 @@ class PackageTrack(commands.Cog):
             return
         if await self.bot.cog_disabled_in_guild(self, message.guild):
             return
-        numbers = extract_numbers(message.content)
-        if not numbers or not self._can_post(message.channel, message.guild):
+        packages = extract_packages(message.content)
+        if not packages or not self._can_post(message.channel, message.guild):
             return
-        for number in numbers:
-            if not await self._watch_from_message(message, number):
+        for number, name in packages:
+            if not await self._watch_from_message(message, number, name):
                 break
 
-    async def _watch_from_message(self, message: discord.Message, number: str) -> bool:
+    async def _watch_from_message(
+        self, message: discord.Message, number: str, name: Optional[str] = None
+    ) -> bool:
         """Handle one pasted number. Returns False when later numbers should be skipped."""
         guild = message.guild
         existing = (await self.config.guild(guild).watches()).get(number)
         if existing and existing.get("active"):
             await self._reply(
                 message,
-                f"`{number}` is already being watched.",
-                embed=self.build_embed(snapshot_of(existing)),
+                self._already_watched(number, name, await self._prefix(guild)),
+                embed=self.build_embed(snapshot_of(existing), name=name_of(existing)),
             )
             return True
         key = (guild.id, number)
@@ -671,15 +784,13 @@ class PackageTrack(commands.Cog):
                 async with message.channel.typing():
                     result = await self.router.lookup(number, user_id=message.author.id, scope=guild.id)
             except ProviderError as error:
-                prefixes = await self.bot.get_valid_prefixes(guild)
-                prefix = prefixes[0] if prefixes else "[p]"
+                prefix = await self._prefix(guild)
                 await self._send_error(message.channel, error, prefix, number)
                 return error.kind not in ("missing_key", "auth", "quota", "rate_limit", "unavailable")
-            if await self._remember_watch(guild, result, message.author.id, message.channel.id):
+            if await self._remember_watch(guild, result, message.author.id, message.channel.id, name):
                 return True
-            sent = await self._reply(
-                message, embed=self.build_embed(result, note=self._watch_note(result, message.channel))
-            )
+            note = self._watch_note(result, message.channel, await self._prefix(guild), named=bool(name))
+            sent = await self._reply(message, embed=self.build_embed(result, note=note, name=name))
             await self._set_message(guild, number, sent)
             return True
         finally:

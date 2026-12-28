@@ -185,6 +185,7 @@ Looks up and watches parcels in Discord. Uses 17TRACK for most carriers, with op
 
 **Features:**
 - Looks up tracking numbers and shows status, ETA, last location, and recent events
+- Optional names for watched packages, shown in updates and lists
 - A tracking channel can automatically look up and watch pasted tracking numbers
 - Background updates every 45 minutes by default, posted only when something changes
 - Pings the watcher when a package is out for delivery, delivered, or has an exception
@@ -209,7 +210,8 @@ Set keys in a private channel or a DM with the bot. The 17TRACK key is required;
 
 **Commands:**
 - `[p]track <number> [carrier]` — Look up a package
-- `[p]track watch <number> [carrier]` — Watch a package and post updates
+- `[p]track watch <number> [carrier] [--name <name>]` — Watch a package and post updates
+- `[p]track name <number> [name]` — Set or change a package's name, or leave out the name to clear it
 - `[p]track unwatch <number>` — Stop watching a package
 - `[p]track list` — List watched packages in this server
 - `[p]track info <number>` — Show the stored status and recent events
@@ -221,7 +223,24 @@ Set keys in a private channel or a DM with the bot. The 17TRACK key is required;
 - `[p]trackset status` — Show providers, poll interval, and 17TRACK quota (owner)
 - `[p]trackset interval <minutes>` — Change the poll interval (owner)
 
-Tracking numbers and related Discord IDs are stored for watched packages, and tracking numbers are sent to 17TRACK and any configured carrier APIs.
+**Package names:**
+Add an optional name so updates show what the package is.
+```
+[p]track watch 1Z999AA10123456784 --name New headphones
+[p]track watch 1Z999AA10123456784 ups --name New headphones
+[p]track name 1Z999AA10123456784 Birthday gift
+[p]track name 1Z999AA10123456784
+```
+In the tracking channel, start a line with the tracking number and follow it with a spaced dash, a colon, or `|` and the name:
+```
+1Z999AA10123456784 - New headphones
+1Z999AA10123456784: New headphones
+1Z999AA10123456784 | New headphones
+1Z999AA10123456784 --name New headphones
+```
+The name comes from the same line only. Text without one of those separators, a pasted name longer than 50 characters, or a line holding several tracking numbers is not used as a name. `--title`, `name:`, `title:`, and `label:` also work in place of `--name`. Names are limited to 50 characters, and only the watch owner or an admin can change one.
+
+Tracking numbers, optional package names, and related Discord IDs are stored for watched packages. Tracking numbers are sent to 17TRACK and any configured carrier APIs; package names stay in the bot.
 
 ```
 [p]cog install GalaxyRedCogs PackageTrack
