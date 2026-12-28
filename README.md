@@ -179,6 +179,55 @@ Estimates whether an image looks AI-generated using OpenAI CLIP. Runs locally; d
 [p]load NOAI
 ```
 
+### PackageTrack
+
+Looks up and watches parcels in Discord. Uses 17TRACK for most carriers, with optional direct USPS, UPS, FedEx, and DHL APIs.
+
+**Features:**
+- Looks up tracking numbers and shows status, ETA, last location, and recent events
+- A tracking channel can automatically look up and watch pasted tracking numbers
+- Background updates every 45 minutes by default, posted only when something changes
+- Pings the watcher when a package is out for delivery, delivered, or has an exception
+- Server package statistics
+
+**API keys:**
+Set keys in a private channel or a DM with the bot. The 17TRACK key is required; carrier keys are optional and are tried before 17TRACK.
+
+```
+[p]set api 17track api_key,<key>
+[p]set api usps client_id,<id> client_secret,<secret>
+[p]set api ups client_id,<id> client_secret,<secret>
+[p]set api fedex client_id,<id> client_secret,<secret>
+[p]set api dhl api_key,<key>
+```
+
+- 17TRACK: <https://api.17track.net/>. Each new number uses one quota slot, including one-time lookups. Later checks are free.
+- USPS: <https://developers.usps.com/>. USPS limits Tracking API access to authorized Mailer IDs, so other packages fall back to 17TRACK.
+- UPS: <https://developer.ups.com/>
+- FedEx: <https://developer.fedex.com/>
+- DHL: <https://developer.dhl.com/> (Shipment Tracking - Unified; default access is 250 calls per day)
+
+**Commands:**
+- `[p]track <number> [carrier]` — Look up a package
+- `[p]track watch <number> [carrier]` — Watch a package and post updates
+- `[p]track unwatch <number>` — Stop watching a package
+- `[p]track list` — List watched packages in this server
+- `[p]track info <number>` — Show the stored status and recent events
+- `[p]track stats` — Show server package statistics
+- `[p]trackchannel set [#channel]` — Set the tracking channel (admin)
+- `[p]trackchannel clear` — Clear the tracking channel (admin)
+- `[p]trackchannel` — Show the tracking channel (admin)
+- `[p]trackset apikey [provider]` — Open a form to set an API key (owner)
+- `[p]trackset status` — Show providers, poll interval, and 17TRACK quota (owner)
+- `[p]trackset interval <minutes>` — Change the poll interval (owner)
+
+Tracking numbers and related Discord IDs are stored for watched packages, and tracking numbers are sent to 17TRACK and any configured carrier APIs.
+
+```
+[p]cog install GalaxyRedCogs PackageTrack
+[p]load PackageTrack
+```
+
 ### PolyglotBridge
 
 Cross-channel translation bridges for multilingual communities. Messages posted in one linked channel are translated and relayed to every other channel in the bridge.
