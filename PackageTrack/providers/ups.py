@@ -7,9 +7,22 @@ from urllib.parse import quote
 
 from .base import OAuthProvider
 from .models import (
-    DELIVERED, EXCEPTION, IN_TRANSIT, OUT_FOR_DELIVERY, PENDING, RETURNED, UNKNOWN,
-    TrackingEvent, TrackingResult, as_list, clean, compact_time, eta_time, get,
-    join_location, status_from_text,
+    DELIVERED,
+    EXCEPTION,
+    IN_TRANSIT,
+    OUT_FOR_DELIVERY,
+    PENDING,
+    RETURNED,
+    UNKNOWN,
+    TrackingEvent,
+    TrackingResult,
+    as_list,
+    clean,
+    compact_time,
+    eta_time,
+    get,
+    join_location,
+    status_from_text,
 )
 
 CODE_MAP: Dict[int, str] = {}
@@ -24,8 +37,15 @@ for _codes, _status in (
     CODE_MAP.update({c: _status for c in _codes})
 
 TYPE_MAP = {
-    "M": PENDING, "MV": EXCEPTION, "I": IN_TRANSIT, "P": IN_TRANSIT, "O": OUT_FOR_DELIVERY,
-    "D": DELIVERED, "X": EXCEPTION, "RS": RETURNED, "NA": UNKNOWN,
+    "M": PENDING,
+    "MV": EXCEPTION,
+    "I": IN_TRANSIT,
+    "P": IN_TRANSIT,
+    "O": OUT_FOR_DELIVERY,
+    "D": DELIVERED,
+    "X": EXCEPTION,
+    "RS": RETURNED,
+    "NA": UNKNOWN,
 }
 
 
@@ -52,7 +72,8 @@ def normalize_status(status: Dict[str, Any], current: bool = False) -> str:
 
 def _activity_time(activity: Dict[str, Any]) -> Optional[str]:
     return compact_time(activity.get("gmtDate"), activity.get("gmtTime")) or compact_time(
-        activity.get("date"), activity.get("time"))
+        activity.get("date"), activity.get("time")
+    )
 
 
 class UPSProvider(OAuthProvider):
@@ -67,22 +88,28 @@ class UPSProvider(OAuthProvider):
 
     async def track(self, number: str) -> TrackingResult:
         headers = {"transId": uuid.uuid4().hex, "transactionSrc": "PackageTrack"}
-        data = await self.authed_request("GET", self.track_url.format(quote(number, safe="")), headers=headers)
+        data = await self.authed_request(
+            "GET", self.track_url.format(quote(number, safe="")), headers=headers
+        )
         shipment = get(data, "trackResponse", "shipment", 0, default={})
         packages = [p for p in as_list(get(shipment, "package")) if isinstance(p, dict)]
         if not packages:
             warning = clean(get(shipment, "warnings", 0, "message"))
             raise self.error(warning or "UPS found no shipment for that number.", "not_found")
-        package = next((p for p in packages if clean(p.get("trackingNumber")).upper() == number.upper()),
-                       packages[0])
+        package = next(
+            (p for p in packages if clean(p.get("trackingNumber")).upper() == number.upper()), packages[0]
+        )
 
         activities = [a for a in as_list(package.get("activity")) if isinstance(a, dict)]
         events = []
         for activity in activities:
             status = activity.get("status") or {}
             address = get(activity, "location", "address", default={})
-            where = join_location(get(address, "city"), get(address, "stateProvince"),
-                                  get(address, "countryCode") or get(address, "country"))
+            where = join_location(
+                get(address, "city"),
+                get(address, "stateProvince"),
+                get(address, "countryCode") or get(address, "country"),
+            )
             text = clean(get(status, "description")) or clean(get(status, "simplifiedTextDescription"))
             events.append(TrackingEvent(_activity_time(activity), where, text))
 
@@ -98,10 +125,14 @@ class UPSProvider(OAuthProvider):
         if status == UNKNOWN and first:
             status = normalize_status(first)
         if status == UNKNOWN and package.get("statusCode"):
-            status = normalize_status({"statusCode": package.get("statusCode"),
-                                       "description": package.get("statusDescription")})
-        description = (clean(current.get("simplifiedTextDescription")) or clean(current.get("description"))
-                       or clean(package.get("statusDescription")))
+            status = normalize_status(
+                {"statusCode": package.get("statusCode"), "description": package.get("statusDescription")}
+            )
+        description = (
+            clean(current.get("simplifiedTextDescription"))
+            or clean(current.get("description"))
+            or clean(package.get("statusDescription"))
+        )
 
         dates = {clean(get(d, "type")): get(d, "date") for d in as_list(package.get("deliveryDate"))}
         eta = eta_time(dates.get("RDD") or dates.get("SDD"))

@@ -18,7 +18,11 @@ log = logging.getLogger("red.galaxy.packagetrack.routing")
 
 DIRECT_CARRIERS = ("usps", "ups", "fedex", "dhl")
 CARRIER_ALIASES = {
-    "usps": "usps", "ups": "ups", "fedex": "fedex", "dhl": "dhl", "dhlexpress": "dhl",
+    "usps": "usps",
+    "ups": "ups",
+    "fedex": "fedex",
+    "dhl": "dhl",
+    "dhlexpress": "dhl",
 }
 CARRIER_CODES = {"usps": 21051, "ups": 100002, "fedex": 100003, "dhl": 100001}
 
@@ -104,7 +108,8 @@ class TrackingRouter:
     def __init__(self, session, tokens: TokenGetter):
         self.aggregator = Track17Provider(session, tokens)
         self.direct: Dict[str, Provider] = {
-            p.name: p for p in (cls(session, tokens) for cls in (USPSProvider, UPSProvider, FedExProvider, DHLProvider))
+            p.name: p
+            for p in (cls(session, tokens) for cls in (USPSProvider, UPSProvider, FedExProvider, DHLProvider))
         }
         self.providers: Dict[str, Provider] = {"17track": self.aggregator, **self.direct}
         self._cache: Dict[Tuple[int, str], Tuple[float, TrackingResult, Optional[int]]] = {}
@@ -132,8 +137,9 @@ class TrackingRouter:
             return None
         return CARRIER_ALIASES.get(re.sub(r"[^a-z]", "", carrier.lower()))
 
-    async def lookup(self, number: str, carrier: Optional[str] = None,
-                     user_id: Optional[int] = None, scope: int = 0) -> TrackingResult:
+    async def lookup(
+        self, number: str, carrier: Optional[str] = None, user_id: Optional[int] = None, scope: int = 0
+    ) -> TrackingResult:
         explicit = self.direct_name(carrier)
         code: Optional[int] = None
         if carrier:
@@ -156,7 +162,9 @@ class TrackingRouter:
                     if result.status != UNKNOWN or result.events:
                         self.cache(result, user_id, scope)
                         return result
-                    direct_error = provider.error(f"{provider.label} returned no tracking details.", "not_found")
+                    direct_error = provider.error(
+                        f"{provider.label} returned no tracking details.", "not_found"
+                    )
                 log.info("%s lookup failed (%s); falling back to 17TRACK", provider.label, direct_error.kind)
 
         if not await self.aggregator.configured():

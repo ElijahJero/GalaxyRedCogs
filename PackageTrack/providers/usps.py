@@ -4,9 +4,23 @@ from typing import Any, Dict, List, Optional
 
 from .base import OAuthProvider, Outcome, ProviderError, chunks
 from .models import (
-    DELIVERED, EXCEPTION, IN_TRANSIT, OUT_FOR_DELIVERY, PENDING, RETURNED, UNKNOWN,
-    TrackingEvent, TrackingResult, as_list, clean, eta_time, get, iso_time, join_location,
-    parse_time, status_from_text,
+    DELIVERED,
+    EXCEPTION,
+    IN_TRANSIT,
+    OUT_FOR_DELIVERY,
+    PENDING,
+    RETURNED,
+    UNKNOWN,
+    TrackingEvent,
+    TrackingResult,
+    as_list,
+    clean,
+    eta_time,
+    get,
+    iso_time,
+    join_location,
+    parse_time,
+    status_from_text,
 )
 
 RETURNED_CODES = {"04", "09", "21", "22", "23", "24", "25", "26", "27", "28", "29"}
@@ -28,8 +42,12 @@ def normalize_status(code: str, text: str, category: str) -> str:
         return OUT_FOR_DELIVERY
     if code in LABEL_CODES:
         return EXCEPTION if "cancel" in lowered else PENDING
-    if (code in EXCEPTION_CODES or category.startswith(("alert", "delivery attempt"))
-            or "seized" in lowered or "unpaid postage" in lowered):
+    if (
+        code in EXCEPTION_CODES
+        or category.startswith(("alert", "delivery attempt"))
+        or "seized" in lowered
+        or "unpaid postage" in lowered
+    ):
         return EXCEPTION
     if category.startswith("delivered"):
         return DELIVERED
@@ -50,8 +68,13 @@ class USPSProvider(OAuthProvider):
     batch_size = 35
 
     def token_request(self, client_id: str, client_secret: str) -> Dict[str, Any]:
-        return {"json": {"client_id": client_id, "client_secret": client_secret,
-                         "grant_type": "client_credentials"}}
+        return {
+            "json": {
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "grant_type": "client_credentials",
+            }
+        }
 
     def parse(self, item: Dict[str, Any], number: str) -> TrackingResult:
         if not isinstance(item, dict):
@@ -59,7 +82,9 @@ class USPSProvider(OAuthProvider):
         if item.get("error"):
             code = clean(get(item, "error", "code")) or clean(item.get("statusCode"))
             kind = "auth" if code in ("401", "403") else "not_found"
-            raise self.error(clean(get(item, "error", "message")) or "USPS could not track that number.", kind)
+            raise self.error(
+                clean(get(item, "error", "message")) or "USPS could not track that number.", kind
+            )
         raw_events = [e for e in as_list(item.get("trackingEvents")) if isinstance(e, dict)]
         status_text = clean(item.get("status"))
         category = clean(item.get("statusCategory"))
@@ -73,7 +98,9 @@ class USPSProvider(OAuthProvider):
             events.append(TrackingEvent(when, where, clean(raw.get("eventType"))))
         latest_code = ""
         if raw_events:
-            order = sorted(range(len(raw_events)), key=lambda i: -(parse_time(events[i].time) or float("-inf")))
+            order = sorted(
+                range(len(raw_events)), key=lambda i: -(parse_time(events[i].time) or float("-inf"))
+            )
             latest_code = clean(raw_events[order[0]].get("eventCode"))
 
         expectation = item.get("deliveryDateExpectation") or {}
@@ -91,7 +118,9 @@ class USPSProvider(OAuthProvider):
         for batch in chunks(numbers, self.batch_size):
             try:
                 data = await self.authed_request(
-                    "POST", self.track_url, headers={"Accept": "application/json"},
+                    "POST",
+                    self.track_url,
+                    headers={"Accept": "application/json"},
                     json=[{"trackingNumber": n} for n in batch],
                 )
             except ProviderError as exc:

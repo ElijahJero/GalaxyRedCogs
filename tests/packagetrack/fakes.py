@@ -46,6 +46,7 @@ class FakeSession:
 def token_getter(services):
     async def get(name):
         return dict(services.get(name, {}))
+
     return get
 
 

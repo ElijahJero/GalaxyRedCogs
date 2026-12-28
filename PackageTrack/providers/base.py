@@ -22,8 +22,7 @@ Outcome = Union[TrackingResult, "ProviderError"]
 class ProviderError(Exception):
     """A lookup failure that is safe to show to users."""
 
-    def __init__(self, provider: str, message: str, kind: str = "error",
-                 retry_after: Optional[float] = None):
+    def __init__(self, provider: str, message: str, kind: str = "error", retry_after: Optional[float] = None):
         super().__init__(message)
         self.provider = provider
         self.message = message
@@ -52,7 +51,7 @@ def parse_retry_after(header: Optional[str]) -> Optional[float]:
 
 def chunks(items: List[Any], size: int):
     for start in range(0, len(items), size):
-        yield items[start:start + size]
+        yield items[start : start + size]
 
 
 class Provider:
@@ -197,8 +196,9 @@ class OAuthProvider(Provider):
             self._token_expires = time.monotonic() + max(0.0, lifetime - margin)
             return self._token
 
-    async def authed_request(self, method: str, url: str, headers: Optional[Dict[str, str]] = None,
-                             **kwargs: Any) -> Any:
+    async def authed_request(
+        self, method: str, url: str, headers: Optional[Dict[str, str]] = None, **kwargs: Any
+    ) -> Any:
         status, data = 0, None
         for attempt in range(2):
             token = await self.access_token()

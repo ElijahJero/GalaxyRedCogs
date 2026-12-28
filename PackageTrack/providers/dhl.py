@@ -4,8 +4,21 @@ from typing import Any, Dict
 
 from .base import Provider
 from .models import (
-    DELIVERED, EXCEPTION, IN_TRANSIT, OUT_FOR_DELIVERY, PENDING, RETURNED, UNKNOWN,
-    TrackingEvent, TrackingResult, as_list, clean, eta_time, get, iso_time, join_location,
+    DELIVERED,
+    EXCEPTION,
+    IN_TRANSIT,
+    OUT_FOR_DELIVERY,
+    PENDING,
+    RETURNED,
+    UNKNOWN,
+    TrackingEvent,
+    TrackingResult,
+    as_list,
+    clean,
+    eta_time,
+    get,
+    iso_time,
+    join_location,
     status_from_text,
 )
 
@@ -24,8 +37,9 @@ def _text(raw: Dict[str, Any]) -> str:
 
 def _event(raw: Dict[str, Any]) -> TrackingEvent:
     address = get(raw, "location", "address", default={})
-    where = join_location(get(address, "addressLocality"), get(address, "addressRegion"),
-                          get(address, "countryCode"))
+    where = join_location(
+        get(address, "addressLocality"), get(address, "addressRegion"), get(address, "countryCode")
+    )
     return TrackingEvent(iso_time(raw.get("timestamp")), where, _text(raw))
 
 
@@ -54,7 +68,9 @@ class DHLProvider(Provider):
     async def track(self, number: str) -> TrackingResult:
         creds = await self.credentials()
         status, data = await self.request(
-            "GET", self.track_url, params={"trackingNumber": number, "language": "en"},
+            "GET",
+            self.track_url,
+            params={"trackingNumber": number, "language": "en"},
             headers={"DHL-API-Key": creds["api_key"], "Accept": "application/json"},
         )
         data = self.check(status, data)
@@ -68,8 +84,10 @@ class DHLProvider(Provider):
             current = as_list(shipment.get("events"))[0]
         if not events and current:
             events.append(_event(current))
-        eta = (eta_time(shipment.get("estimatedTimeOfDelivery"))
-               or eta_time(get(shipment, "estimatedDeliveryTimeFrame", "estimatedThrough"))
-               or eta_time(shipment.get("agreedDeliveryDate")))
+        eta = (
+            eta_time(shipment.get("estimatedTimeOfDelivery"))
+            or eta_time(get(shipment, "estimatedDeliveryTimeFrame", "estimatedThrough"))
+            or eta_time(shipment.get("agreedDeliveryDate"))
+        )
         normalized = normalize_status(current, bool(shipment.get("returnFlag")))
         return TrackingResult(number, "DHL", self.name, normalized, _text(current), eta, events)

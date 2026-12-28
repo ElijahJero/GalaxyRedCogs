@@ -9,9 +9,16 @@ from .test_providers import DHL_NO, FEDEX_NO, UPS_NO, USPS_NO, dhl_body, envelop
 class DetectionTests(unittest.TestCase):
     def test_detect(self):
         cases = {
-            UPS_NO: "ups", USPS_NO: "usps", "92001000000000000000": "usps", FEDEX_NO: "fedex",
-            "123456789012345": "fedex", DHL_NO: "dhl", "JD014600003000000000": "dhl",
-            "GM5555555555555555": "dhl", "RR123456789CN": None, "1ZABC": None,
+            UPS_NO: "ups",
+            USPS_NO: "usps",
+            "92001000000000000000": "usps",
+            FEDEX_NO: "fedex",
+            "123456789012345": "fedex",
+            DHL_NO: "dhl",
+            "JD014600003000000000": "dhl",
+            "GM5555555555555555": "dhl",
+            "RR123456789CN": None,
+            "1ZABC": None,
         }
         for number, carrier in cases.items():
             self.assertEqual(routing.detect_carrier(number), carrier, number)

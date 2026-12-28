@@ -5,8 +5,21 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from .base import Outcome, Provider, ProviderError, TokenGetter, chunks
 from .models import (
-    DELIVERED, EXCEPTION, IN_TRANSIT, OUT_FOR_DELIVERY, PENDING, RETURNED, UNKNOWN,
-    TrackingEvent, TrackingResult, as_list, clean, eta_time, get, iso_time, join_location,
+    DELIVERED,
+    EXCEPTION,
+    IN_TRANSIT,
+    OUT_FOR_DELIVERY,
+    PENDING,
+    RETURNED,
+    UNKNOWN,
+    TrackingEvent,
+    TrackingResult,
+    as_list,
+    clean,
+    eta_time,
+    get,
+    iso_time,
+    join_location,
 )
 
 BASE_URL = "https://api.17track.net/track/v2.4"
@@ -56,7 +69,9 @@ def _event(raw: Dict[str, Any]) -> TrackingEvent:
         if date:
             when = iso_time(f"{date}T{clean(get(raw, 'time_raw', 'time')) or '00:00:00'}")
     location = clean(raw.get("location")) or join_location(
-        get(raw, "address", "city"), get(raw, "address", "state"), get(raw, "address", "country"),
+        get(raw, "address", "city"),
+        get(raw, "address", "state"),
+        get(raw, "address", "country"),
     )
     text = clean(get(raw, "description_translation", "description")) or clean(raw.get("description"))
     return TrackingEvent(when, location, text)
@@ -114,7 +129,9 @@ def has_details(item: Dict[str, Any]) -> bool:
         return False
     main = clean(get(info, "latest_status", "status"))
     sub = clean(get(info, "latest_status", "sub_status"))
-    return bool(main) and (main != "NotFound" or sub == "NotFound_InvalidCode" or bool(info.get("latest_event")))
+    return bool(main) and (
+        main != "NotFound" or sub == "NotFound_InvalidCode" or bool(info.get("latest_event"))
+    )
 
 
 class Track17Provider(Provider):
@@ -132,7 +149,9 @@ class Track17Provider(Provider):
     async def _call(self, endpoint: str, body: Any) -> Dict[str, Any]:
         creds = await self.credentials()
         status, data = await self.request(
-            "POST", f"{BASE_URL}/{endpoint}", json=body,
+            "POST",
+            f"{BASE_URL}/{endpoint}",
+            json=body,
             headers={"17token": creds["api_key"], "Content-Type": "application/json"},
         )
         data = self.check(status, data)
@@ -155,7 +174,9 @@ class Track17Provider(Provider):
         if code in (QUOTA_EXHAUSTED, DAILY_LIMIT):
             return self.error(message, "quota")
         if code == NO_CARRIER:
-            return self.error("17TRACK could not detect the carrier. Try again with a carrier name.", "invalid")
+            return self.error(
+                "17TRACK could not detect the carrier. Try again with a carrier name.", "invalid"
+            )
         if code == BAD_CARRIER:
             return self.error(message, "invalid")
         if code == NOT_REGISTERED:
@@ -189,7 +210,9 @@ class Track17Provider(Provider):
             raise self._item_error(error)
         raise self.error("17TRACK did not accept that tracking number.")
 
-    async def get_info(self, refs: Iterable[Tuple[str, Optional[int]]]) -> Dict[str, Tuple[Optional[Dict[str, Any]], Optional[ProviderError]]]:
+    async def get_info(
+        self, refs: Iterable[Tuple[str, Optional[int]]]
+    ) -> Dict[str, Tuple[Optional[Dict[str, Any]], Optional[ProviderError]]]:
         """Read tracking details in batches of 40. ``(None, None)`` means not ready yet."""
         items = list(refs)
         out: Dict[str, Tuple[Optional[Dict[str, Any]], Optional[ProviderError]]] = {}
@@ -255,8 +278,12 @@ class Track17Provider(Provider):
                 result.description = "Waiting for tracking details from the carrier."
             return result
         return TrackingResult(
-            number, KNOWN_CARRIERS.get(code or 0) or (f"17TRACK carrier {code}" if code else "Unknown"),
-            "17track", PENDING, "Waiting for tracking details from the carrier.", carrier_code=code,
+            number,
+            KNOWN_CARRIERS.get(code or 0) or (f"17TRACK carrier {code}" if code else "Unknown"),
+            "17track",
+            PENDING,
+            "Waiting for tracking details from the carrier.",
+            carrier_code=code,
         )
 
     async def poll(self, refs: List[Tuple[str, Optional[int]]]) -> Dict[str, Outcome]:
@@ -298,8 +325,10 @@ class Track17Provider(Provider):
         matches = [k for k in self._carrier_list if wanted and k.startswith(wanted)]
         if len(matches) == 1:
             return self._carrier_list[matches[0]]
-        raise self.error(f"Unknown carrier `{text}`. Use usps, ups, fedex, dhl, or a 17TRACK carrier name or code.",
-                         "invalid_carrier")
+        raise self.error(
+            f"Unknown carrier `{text}`. Use usps, ups, fedex, dhl, or a 17TRACK carrier name or code.",
+            "invalid_carrier",
+        )
 
 
 def _slug(value: str) -> str:

@@ -98,9 +98,7 @@ def compact_time(date: Any, time_of_day: Any = None) -> Optional[str]:
         clock = clock.zfill(4) + "00"
     else:
         clock = clock.zfill(6)[:6]
-    return iso_time(
-        f"{day[:4]}-{day[4:6]}-{day[6:]}T{clock[:2]}:{clock[2:4]}:{clock[4:]}"
-    )
+    return iso_time(f"{day[:4]}-{day[4:6]}-{day[6:]}T{clock[:2]}:{clock[2:4]}:{clock[4:]}")
 
 
 def get(data: Any, *path: Any, default: Any = None) -> Any:
@@ -241,25 +239,87 @@ def status_from_text(text: str, default: str = UNKNOWN) -> str:
     value = (text or "").lower()
     if not value:
         return default
-    if any(k in value for k in ("return to sender", "returned to sender", "returning to sender",
-                                "returned to shipper", "return to shipper", "returned")):
+    if any(
+        k in value
+        for k in (
+            "return to sender",
+            "returned to sender",
+            "returning to sender",
+            "returned to shipper",
+            "return to shipper",
+            "returned",
+        )
+    ):
         return RETURNED
-    if any(k in value for k in ("out for delivery", "out for redelivery", "on vehicle for delivery",
-                                "on fedex vehicle", "with delivery courier", "with courier")):
+    if any(
+        k in value
+        for k in (
+            "out for delivery",
+            "out for redelivery",
+            "on vehicle for delivery",
+            "on fedex vehicle",
+            "with delivery courier",
+            "with courier",
+        )
+    ):
         return OUT_FOR_DELIVERY
-    if any(k in value for k in ("undeliverable", "could not be delivered", "not delivered",
-                                "delivery exception", "exception", "delivery attempted",
-                                "attempted delivery", "no access", "damaged", "refused",
-                                "delivery failed", "delivery delay", "delayed", "held at")):
+    if any(
+        k in value
+        for k in (
+            "undeliverable",
+            "could not be delivered",
+            "not delivered",
+            "delivery exception",
+            "exception",
+            "delivery attempted",
+            "attempted delivery",
+            "no access",
+            "damaged",
+            "refused",
+            "delivery failed",
+            "delivery delay",
+            "delayed",
+            "held at",
+        )
+    ):
         return EXCEPTION
-    if value.startswith("delivered") or "delivered to" in value or "has been delivered" in value \
-            or "package delivered" in value or "successfully delivered" in value:
+    if (
+        value.startswith("delivered")
+        or "delivered to" in value
+        or "has been delivered" in value
+        or "package delivered" in value
+        or "successfully delivered" in value
+    ):
         return DELIVERED
-    if any(k in value for k in ("label created", "shipping label", "shipment information",
-                                "pre-shipment", "pre-transit", "awaiting item", "label printed",
-                                "data received", "info received", "information received")):
+    if any(
+        k in value
+        for k in (
+            "label created",
+            "shipping label",
+            "shipment information",
+            "pre-shipment",
+            "pre-transit",
+            "awaiting item",
+            "label printed",
+            "data received",
+            "info received",
+            "information received",
+        )
+    ):
         return PENDING
-    if any(k in value for k in ("transit", "accepted", "arrived", "departed", "picked up",
-                                "facility", "customs", "processed", "on the way")):
+    if any(
+        k in value
+        for k in (
+            "transit",
+            "accepted",
+            "arrived",
+            "departed",
+            "picked up",
+            "facility",
+            "customs",
+            "processed",
+            "on the way",
+        )
+    ):
         return IN_TRANSIT
     return default
