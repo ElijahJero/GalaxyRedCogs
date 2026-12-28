@@ -179,6 +179,74 @@ Estimates whether an image looks AI-generated using OpenAI CLIP. Runs locally; d
 [p]load NOAI
 ```
 
+### PackageTrack
+
+Looks up and watches parcels in Discord. Uses 17TRACK for most carriers, with optional direct USPS, UPS, FedEx, and DHL APIs.
+
+**Features:**
+- Looks up tracking numbers and shows status, ETA, last location, and recent events
+- Optional names for watched packages, shown in updates and lists
+- A tracking channel can automatically look up and watch pasted tracking numbers
+- Background updates every 45 minutes by default, posted only when something changes
+- Pings the watcher when a package is out for delivery, delivered, or has an exception
+- Server package statistics
+
+**API keys:**
+Set keys in a private channel or a DM with the bot. The 17TRACK key is required; carrier keys are optional and are tried before 17TRACK.
+
+```
+[p]set api 17track api_key,<key>
+[p]set api usps client_id,<id> client_secret,<secret>
+[p]set api ups client_id,<id> client_secret,<secret>
+[p]set api fedex client_id,<id> client_secret,<secret>
+[p]set api dhl api_key,<key>
+```
+
+- 17TRACK: <https://api.17track.net/>. Each new number uses one quota slot, including one-time lookups. Later checks are free.
+- USPS: <https://developers.usps.com/>. USPS limits Tracking API access to authorized Mailer IDs, so other packages fall back to 17TRACK.
+- UPS: <https://developer.ups.com/>
+- FedEx: <https://developer.fedex.com/>
+- DHL: <https://developer.dhl.com/> (Shipment Tracking - Unified; default access is 250 calls per day)
+
+**Commands:**
+- `[p]track <number> [carrier]` — Look up a package
+- `[p]track watch <number> [carrier] [--name <name>]` — Watch a package and post updates
+- `[p]track name <number> [name]` — Set or change a package's name, or leave out the name to clear it
+- `[p]track unwatch <number>` — Stop watching a package
+- `[p]track list` — List watched packages in this server
+- `[p]track info <number>` — Show the stored status and recent events
+- `[p]track stats` — Show server package statistics
+- `[p]trackchannel set [#channel]` — Set the tracking channel (admin)
+- `[p]trackchannel clear` — Clear the tracking channel (admin)
+- `[p]trackchannel` — Show the tracking channel (admin)
+- `[p]trackset apikey [provider]` — Open a form to set an API key (owner)
+- `[p]trackset status` — Show providers, poll interval, and 17TRACK quota (owner)
+- `[p]trackset interval <minutes>` — Change the poll interval (owner)
+
+**Package names:**
+Add an optional name so updates show what the package is.
+```
+[p]track watch 1Z999AA10123456784 --name New headphones
+[p]track watch 1Z999AA10123456784 ups --name New headphones
+[p]track name 1Z999AA10123456784 Birthday gift
+[p]track name 1Z999AA10123456784
+```
+In the tracking channel, start a line with the tracking number and follow it with a spaced dash, a colon, or `|` and the name:
+```
+1Z999AA10123456784 - New headphones
+1Z999AA10123456784: New headphones
+1Z999AA10123456784 | New headphones
+1Z999AA10123456784 --name New headphones
+```
+The name comes from the same line only. Text without one of those separators, a pasted name longer than 50 characters, or a line holding several tracking numbers is not used as a name. `--title`, `name:`, `title:`, and `label:` also work in place of `--name`. Names are limited to 50 characters, and only the watch owner or an admin can change one.
+
+Tracking numbers, optional package names, and related Discord IDs are stored for watched packages. Tracking numbers are sent to 17TRACK and any configured carrier APIs; package names stay in the bot.
+
+```
+[p]cog install GalaxyRedCogs PackageTrack
+[p]load PackageTrack
+```
+
 ### PolyglotBridge
 
 Cross-channel translation bridges for multilingual communities. Messages posted in one linked channel are translated and relayed to every other channel in the bridge.
