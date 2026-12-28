@@ -76,6 +76,16 @@ def iso_time(value: Any) -> Optional[str]:
     return datetime.fromtimestamp(stamp, tz=timezone.utc).isoformat()
 
 
+def eta_time(value: Any) -> Optional[str]:
+    """Normalize an ETA, keeping the carrier's calendar date for date-only values."""
+    text = clean(value)
+    if re.fullmatch(r"\d{8}", text):
+        text = f"{text[:4]}-{text[4:6]}-{text[6:]}"
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return text if parse_time(text) is not None else None
+    return iso_time(text)
+
+
 def compact_time(date: Any, time_of_day: Any = None) -> Optional[str]:
     """Normalize ``YYYYMMDD`` plus optional ``HHMM[SS]`` values."""
     day = re.sub(r"\D", "", clean(date))
@@ -84,7 +94,10 @@ def compact_time(date: Any, time_of_day: Any = None) -> Optional[str]:
     clock = re.sub(r"\D", "", clean(time_of_day))
     if not clock:
         clock = "000000"
-    clock = (clock + "000000")[:6]
+    elif len(clock) <= 4:
+        clock = clock.zfill(4) + "00"
+    else:
+        clock = clock.zfill(6)[:6]
     return iso_time(
         f"{day[:4]}-{day[4:6]}-{day[6:]}T{clock[:2]}:{clock[2:4]}:{clock[4:]}"
     )
@@ -158,6 +171,8 @@ class TrackingResult:
     description: str = ""
     eta: Optional[str] = None
     events: List[TrackingEvent] = field(default_factory=list)
+    carrier_code: Optional[int] = None
+    first_scan: Optional[str] = None
 
     def __post_init__(self) -> None:
         if self.status not in STATUSES:
@@ -165,6 +180,13 @@ class TrackingResult:
         self.events = sort_events(self.events)
         if not self.description and self.events:
             self.description = self.events[0].description
+        dated = [e.time for e in self.events if e.time]
+        if dated:
+            oldest = dated[-1]
+            if not self.first_scan or (parse_time(oldest) or 0) < (parse_time(self.first_scan) or 0):
+                self.first_scan = oldest
+        if self.status == DELIVERED:
+            self.eta = None
 
     @property
     def latest_event(self) -> Optional[TrackingEvent]:
@@ -176,13 +198,6 @@ class TrackingResult:
             if event.location:
                 return event.location
         return ""
-
-    @property
-    def first_scan(self) -> Optional[str]:
-        for event in reversed(self.events):
-            if event.time:
-                return event.time
-        return None
 
     def fingerprint(self) -> str:
         """Stable id of the latest event, used to detect changes."""
@@ -202,6 +217,8 @@ class TrackingResult:
             "description": self.description[:300],
             "eta": self.eta,
             "events": [e.to_dict() for e in self.events[:max_events]],
+            "carrier_code": self.carrier_code,
+            "first_scan": self.first_scan,
         }
 
     @classmethod
@@ -214,6 +231,8 @@ class TrackingResult:
             description=data.get("description") or "",
             eta=data.get("eta"),
             events=[TrackingEvent.from_dict(e) for e in data.get("events") or [] if isinstance(e, dict)],
+            carrier_code=data.get("carrier_code"),
+            first_scan=data.get("first_scan"),
         )
 
 
@@ -225,7 +244,8 @@ def status_from_text(text: str, default: str = UNKNOWN) -> str:
     if any(k in value for k in ("return to sender", "returned to sender", "returning to sender",
                                 "returned to shipper", "return to shipper", "returned")):
         return RETURNED
-    if "out for delivery" in value or "on vehicle for delivery" in value or "on fedex vehicle" in value:
+    if any(k in value for k in ("out for delivery", "out for redelivery", "on vehicle for delivery",
+                                "on fedex vehicle", "with delivery courier", "with courier")):
         return OUT_FOR_DELIVERY
     if any(k in value for k in ("undeliverable", "could not be delivered", "not delivered",
                                 "delivery exception", "exception", "delivery attempted",
