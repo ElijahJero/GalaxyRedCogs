@@ -1,0 +1,20 @@
+{
+  "author": [
+    "Elijah Jero"
+  ],
+  "name": "PackageTrack",
+  "short": "Look up and watch parcels",
+  "description": "Looks up and watches parcels in Discord using 17TRACK, with optional direct USPS, UPS, FedEx, and DHL APIs. Admins can set a tracking channel where pasted tracking numbers are looked up and watched automatically. Includes background status updates and server package statistics.",
+  "install_msg": "PackageTrack installed. Load it with `[p]load PackageTrack`, then a bot owner should set a 17TRACK key with `[p]set api 17track api_key,<key>`. Optional carrier keys can be added with `[p]trackset apikey`. Admins can use `[p]trackchannel set #channel` to watch tracking numbers pasted in a channel.",
+  "end_user_data_statement": "This cog stores tracking numbers and related Discord IDs (user, channel, and message IDs), along with tracking status and event history. Tracking numbers are sent to 17TRACK and to any configured carrier APIs (USPS, UPS, FedEx, and DHL). Guild tracking channel IDs and bot-wide settings are also stored.",
+  "requirements": [],
+  "tags": [
+    "utility",
+    "tracking",
+    "shipping",
+    "packages"
+  ],
+  "min_bot_version": "3.5.0",
+  "hidden": false,
+  "type": "COG"
+}
